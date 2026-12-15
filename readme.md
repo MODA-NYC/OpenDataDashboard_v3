@@ -1,54 +1,50 @@
-## Open Data Dashboard
+# NYC Open Data Dashboard
 
-### Repository Overview
+## Repository Overview
 
-This repository contains the full pipeline for updating and maintaining [NYC Open Data Dashboard](https://datastudio.google.com/reporting/69d85d4d-4d5a-486a-87ee-c3b5ec31f527) (requires permissions).
+This repository contains the full pipeline for updating and maintaining [NYC Open Data Dashboard](https://www.nyc.gov/opendata/open-data-dashboard) (requires permissions).
 
 Files in this repository:
 
-> `dashboard_prod.py` - main script executed hourly through GitHub Actions.
+> `dashboard_prod.py` - main script, building five tables from public NYC Open Data records. 
 
-> `dashboard_dev.py` - a copy of the main script for testing, executed hourly through GitHub Actions.
+> `dashboard_dev.py` - a copy of the main script for testing.
 
 > `credentials.py` - supplemental module, called within main script. Contains helper functions to call Socrata and Google Sheets APIs. Does not contain any actual credentials. All credentials are stored as GitHub secrets.
 
-> `requirements.txt` - `python3` requirements for the dashboard script to run. 
+> `pyproject.toml` - defines the project's Python version requirements and dependencies, managed with `uv`.
 
-> `.github/workflows/dashboard.yml` - GitHub Actions workflow file.
+> `uv.lock` - locks dependency versions to ensure reproducible environments across local development and GitHub Actions.
 
+> `.github/workflows/dashboard.yml` - GitHub Actions workflow file to run `dashboard_prod.py` on push, hourly and on manual dispatch. The development script is currently not scheduled. 
 
-### Technical Requirements
+## Technical Requirements
 
 #### Infrastructure 
 
-The infrastructure of the dashboard relies entirely on tools available to public at no cost (if used within allocated limits):
+All of the metrics derived in [data processing pipeline](https://github.com/MODA-NYC/OpenDataDashboard_v3/blob/master/dashboard_prod.py) are written in Python. The pipeline relies on `uv` to handle Python depdendencies and execute code across local development and automated runs on GitHub Actions. To execute code locally, [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root:
 
-- GitHub Actions
-- Google Spreadsheets and Google Data Studio
+```sh
+uv sync --locked --python 3.13
+uv run --locked python dashboard_prod.py
+```
 
-[GitHub Actions](https://docs.github.com/en/actions) allow users to automate, customize, and execute workflows within a repository. There is no need to have access to special hardware or cloud infrastructure outside GitHub. 
+Currently, all live updates are performed using a [GitHub-hosted runner](https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners). [GitHub Actions](https://docs.github.com/en/actions) allow users to automate, customize, and execute workflows within a repository. There is no need to have access to special hardware or cloud infrastructure outside GitHub. This is accomplished by setting up an automated execution workflow under [`.github/workflows/dashboard.yml`](https://github.com/MODA-NYC/OpenDataDashboard_v3/blob/master/.github/workflows/dashboard.yml). 
 
-_Implementation tip:_ To set up a simple workflow, similar to the Open Data Dashboard, user needs to create [a workflow file](https://docs.github.com/en/actions/learn-github-actions/introduction-to-github-actions#create-an-example-workflow) within their repository to initiate and run the process. [`.github/workflows/dashboard.yml`](https://github.com/MODA-NYC/OpenDataDashboard_v3/blob/master/.github/workflows/dashboard.yml) is the workflow file for the Open Data Dashboard.
-
-[Google Spreadsheets](https://docs.google.com/spreadsheets/u/0/) and [Google Data Studio](https://datastudio.google.com/u/0/) are free tools available to all users with a Google account. 
-
-_Implementation tip:_ To establish communication between the processes within a GitHub Actions workflow and Google applications, user needs to retreive their own Service Account credentials from Google API. You can use [these instructions](https://docs.gspread.org/en/latest/oauth2.html#for-bots-using-service-account) to retreive credentials associated with your Google account (we use `gspread` Python package to establish the connection in our pipeline). We store our credentials as [GitHub Secrets](https://docs.github.com/en/actions/reference/encrypted-secrets), which is a good practice for storing any sensitive information stored on GitHub. 
-
-#### Data
+## Sources and metrics
 
 All metrics in the dashboard are derived from two public datasets available on [Open Data NYC](https://opendata.cityofnewyork.us/data/):
 
-1. [Local Law 251 of 2017: Published Data Asset Inventory](https://data.cityofnewyork.us/City-Government/Local-Law-251-of-2017-Published-Data-Asset-Invento/5tqd-u88y)
-2. [NYC Open Data Release Tracker](https://data.cityofnewyork.us/City-Government/NYC-Open-Data-Release-Tracker/qj2z-ibhs)
+1. [Published Data Asset Inventory](https://data.cityofnewyork.us/d/5tqd-u88y): counts published datasets, filters and maps, excluding derived views when their parent is already considered. 
+2. [NYC Open Data Release Tracker](https://data.cityofnewyork.us/City-Government/NYC-Open-Data-Release-Tracker/qj2z-ibhs): use the latest plan date to identify plans due in the past 365 days. Releases less than 14 days late count as on time. Due plans still scheduled for release count as overdue. 
 
-#### Technical Knowledge
+The script needs network access to NYC Open Data. Each run creates the following outputs as standalone .csv files and as an integrated JSON snapshot used to serve data to the dashboard: 
 
-Some `Python` knowledge would be helpful if user wants to understand how the metrics are derived in [the main script](https://github.com/MODA-NYC/OpenDataDashboard_v3/blob/master/dashboard_prod.py). However, there is no need to install `Python` on user's local machine as all the processing is performed on a [GitHub-hosted runner](https://docs.github.com/en/actions/using-github-hosted-runners/about-github-hosted-runners). 
-General familiarity with GitHub is necessary if user wants to replicate this process within their own GitHub/Google accounts by forking the repo. 
-
-### Workflow Overview
-
-The diagram below provides an overall view of the Open Data Dashboard pipeline.
-
-![ODD Workflow](img/ODDWorkflow.jpg)
+| File | Contents |
+| --- | --- |
+| `citywide` | Citywide dataset and row counts, freshness, release compliance and overdue releases |
+| `agency` | The same metrics grouped by agency |
+| `datasets` | Published datasets plus eligible plans without a published match |
+| `not_released` | Due plans still scheduled for release |
+| `dates` | Dashboard run date and the two source update dates |
 
